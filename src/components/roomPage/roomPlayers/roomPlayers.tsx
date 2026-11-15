@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 
 import styles from './roomPlayers.module.scss';
 import type { RoomResponse, BotDifficulty, BotConfig } from '@/types/room.ts';
+import { buildRoomSettingsPatch } from '@/utils/roomSettingsPatch';
 import { useUserStore } from '@/store/useUserStore';
 import { PlayerSlot } from "./playerSlot/playerSlot.tsx";
 import Modal from "@/components/modal/modal.tsx";
@@ -107,14 +108,7 @@ export const RoomPlayers = ({
   const currentBots = (room.settings?.bots as BotConfig[] | undefined) || [];
 
   const sendBotsUpdate = (newBots: BotConfig[]) => {
-    sendMessage('update_room_settings', {
-      roomId: room.id,
-      gameType: room.gameType,
-      name: room.name,
-      maxPlayers: room.maxPlayers,
-      isPrivate: room.isPrivate,
-      settings: { ...room.settings, bots: newBots },
-    });
+    sendMessage('update_room_settings', buildRoomSettingsPatch(room.id, 'bots', newBots));
   };
 
   const handleAddBot = (difficulty: BotDifficulty) => {

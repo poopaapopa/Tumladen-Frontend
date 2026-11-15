@@ -46,11 +46,11 @@ export interface GetRoomByInviteCodeResponse {
   room: RoomResponse;
 }
 
-export interface UpdateRoomSettingsPayload {
-  name: string;
+export type UpdateRoomSettingsPayload = {
   roomId: string;
-  gameType: string;
-  maxPlayers: number;
-  settings: Settings;
-  isPrivate: boolean;
-}
+  name?: string;
+  gameType?: string;
+  maxPlayers?: number;
+  settings?: Partial<Settings>;
+  isPrivate?: boolean;
+};

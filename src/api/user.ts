@@ -27,11 +27,11 @@ function authHeaders(token: string, csrfToken?: string) {
   };
 }
 
-const csrfTokenCache = new Map<string, string>();
 const csrfTokenRequestCache = new Map<string, Promise<string>>();
 
 async function fetchCsrfToken(token: string): Promise<string> {
   const response = await fetch(`${API_BASE_URL}/users/csrf-token`, {
+    cache: 'no-store',
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
@@ -49,12 +49,6 @@ async function fetchCsrfToken(token: string): Promise<string> {
 }
 
 async function getCsrfToken(token: string): Promise<string> {
-  const cachedToken = csrfTokenCache.get(token);
-
-  if (cachedToken) {
-    return cachedToken;
-  }
-
   const cachedRequest = csrfTokenRequestCache.get(token);
 
   if (cachedRequest) {
@@ -62,10 +56,6 @@ async function getCsrfToken(token: string): Promise<string> {
   }
 
   const request = fetchCsrfToken(token)
-    .then((csrfToken) => {
-      csrfTokenCache.set(token, csrfToken);
-      return csrfToken;
-    })
     .finally(() => {
       csrfTokenRequestCache.delete(token);
     });

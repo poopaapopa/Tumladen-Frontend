@@ -13,6 +13,9 @@ interface CentrifugeEnvelope {
     message?: {
       data: WebSocketMessage;
     };
+    disconnect?: {
+      code: number;
+    };
   };
   id?: number;
   connect?: Record<string, unknown>;
@@ -23,6 +26,7 @@ const RECONNECT_BASE_DELAY_MS = 1_000;
 const RECONNECT_MAX_DELAY_MS = 30_000;
 const RECONNECT_BACKOFF_STEPS = 5;
 const CONNECT_HANDSHAKE_TIMEOUT_MS = 10_000;
+const KICKED_DISCONNECT_CODE = 4500;
 
 export type RoomSocketStatus =
   | 'idle'
@@ -44,6 +48,7 @@ export const useRoomSocket = (
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const handshakeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasConnectedOnce = useRef(false);
+  const wasKicked = useRef(false);
   const connectionTarget = useRef<{ roomId?: string; token?: string }>({});
   const [connectionStatus, setConnectionStatus] = useState<RoomSocketStatus>('idle');
   const [connectionGeneration, setConnectionGeneration] = useState(0);
@@ -67,6 +72,7 @@ export const useRoomSocket = (
     if (!roomId || !token) {
       isProtocolConnected.current = false;
       hasConnectedOnce.current = false;
+      wasKicked.current = false;
       connectionTarget.current = {};
       return;
     }
@@ -77,7 +83,9 @@ export const useRoomSocket = (
     ) {
       connectionTarget.current = { roomId, token };
       hasConnectedOnce.current = false;
+      wasKicked.current = false;
     }
+    if (wasKicked.current) return;
 
     let cancelled = false;
     let connectionInFlight = false;
@@ -98,9 +106,25 @@ export const useRoomSocket = (
       }
     };
 
+    const stopForKick = () => {
+      if (cancelled || wasKicked.current) return;
+
+      wasKicked.current = true;
+      clearReconnectTimer();
+      clearHandshakeTimer();
+      isProtocolConnected.current = false;
+      const activeSocket = socket.current;
+      socket.current = null;
+      setConnectionStatus('disconnected');
+      activeSocket?.close();
+      onDisconnectedRef.current?.();
+      onKickedRef.current?.();
+    };
+
     const connect = async () => {
       if (
         cancelled
+        || wasKicked.current
         || connectionInFlight
         || socket.current?.readyState === WebSocket.OPEN
         || socket.current?.readyState === WebSocket.CONNECTING
@@ -115,7 +139,7 @@ export const useRoomSocket = (
             : 'connecting',
         );
         const { ticket } = await roomService.getWsTicket();
-        if (cancelled) return;
+        if (cancelled || wasKicked.current) return;
 
         const url = new URL(WS_BASE_URL);
         url.searchParams.set('ticket', ticket);
@@ -150,7 +174,10 @@ export const useRoomSocket = (
             try {
               const envelope: CentrifugeEnvelope = JSON.parse(line);
 
-              if (envelope.id === 1 && envelope.connect) {
+              if (envelope.push?.disconnect?.code === KICKED_DISCONNECT_CODE) {
+                stopForKick();
+                return;
+              } else if (envelope.id === 1 && envelope.connect) {
                 clearHandshakeTimer();
                 isProtocolConnected.current = true;
                 hasConnectedOnce.current = true;
@@ -166,17 +193,14 @@ export const useRoomSocket = (
                 }));
               } else if (envelope.id === 1 && envelope.error) {
                 ws.close();
-              } else if (envelope.push?.pub?.data) {
-                const data = envelope.push.pub.data;
-
-                if (data.type === 'participant_kicked' && onKickedRef.current) {
-                  onKickedRef.current();
-                } else {
-                  onMessageRef.current(data);
+              } else {
+                const data = envelope.push?.pub?.data ?? envelope.push?.message?.data;
+                if (!data) continue;
+                if (data.type === 'participant_kicked') {
+                  stopForKick();
+                  if (!onKickedRef.current) onMessageRef.current(data);
+                  return;
                 }
-              } else if (envelope.push?.message?.data) {
-                const data = envelope.push.message.data;
-                console.log('WS message:', data);
                 onMessageRef.current(data);
               }
             } catch (err) {
@@ -187,8 +211,12 @@ export const useRoomSocket = (
 
         ws.onerror = (e) => console.error("WS Error Object:", e);
 
-        ws.onclose = () => {
+        ws.onclose = (event) => {
           if (cancelled || socket.current !== ws) return;
+          if (event.code === KICKED_DISCONNECT_CODE) {
+            stopForKick();
+            return;
+          }
 
           clearHandshakeTimer();
           isProtocolConnected.current = false;
@@ -211,7 +239,7 @@ export const useRoomSocket = (
         };
 
       } catch (err) {
-        if (cancelled) return;
+        if (cancelled || wasKicked.current) return;
         console.error('WebSocket connection error:', err);
 
         if (err instanceof UnauthorizedError) {
@@ -238,6 +266,7 @@ export const useRoomSocket = (
     const reconnectWhenOnline = () => {
       if (
         cancelled
+        || wasKicked.current
         || socket.current?.readyState === WebSocket.OPEN
         || socket.current?.readyState === WebSocket.CONNECTING
       ) return;
@@ -246,7 +275,7 @@ export const useRoomSocket = (
     };
 
     const markOffline = () => {
-      if (cancelled) return;
+      if (cancelled || wasKicked.current) return;
       isProtocolConnected.current = false;
       setConnectionStatus('reconnecting');
       socket.current?.close();
@@ -272,6 +301,7 @@ export const useRoomSocket = (
   }, [roomId, token, connectionGeneration]);
 
   const reconnect = useCallback(() => {
+    if (wasKicked.current) return;
     setConnectionGeneration((generation) => generation + 1);
   }, []);
 

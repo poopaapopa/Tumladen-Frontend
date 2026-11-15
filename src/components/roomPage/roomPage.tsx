@@ -18,7 +18,8 @@ import {
 import { GameRulesBookmarks } from '../gameRules/gameRulesBookmarks.tsx';
 import { preloadGameRules } from '../gameRules/gameRulesRegistry.ts';
 import { GAME_TYPE_LABELS } from '@/types/user';
-import type { RoomResponse, SettingValue, UpdateRoomSettingsPayload } from '@/types/room';
+import type { RoomResponse, SettingValue } from '@/types/room';
+import { buildRoomSettingsPatch } from '@/utils/roomSettingsPatch';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { SegmentedTabs } from '../segmentedTabs/segmentedTabs.tsx';
 import {
@@ -144,18 +145,7 @@ const RoomPage = () => {
 
     if (!hasChanged) return;
 
-    const payload: UpdateRoomSettingsPayload = {
-      roomId: room.id,
-      gameType: room.gameType,
-      name: key === 'name' ? String(newValue) : room.name,
-      maxPlayers: key === 'maxPlayers' ? Number(newValue) : room.maxPlayers,
-      isPrivate: key === 'isPrivate' ? Boolean(newValue) : room.isPrivate,
-      settings: (key !== 'name' && key !== 'maxPlayers' && key !== 'isPrivate')
-        ? { ...currentSettings, [key]: newValue }
-        : currentSettings
-    };
-
-    sendMessage('update_room_settings', payload as unknown as Record<string, unknown>);
+    sendMessage('update_room_settings', buildRoomSettingsPatch(room.id, key, newValue));
   };
 
   useEffect(() => {
