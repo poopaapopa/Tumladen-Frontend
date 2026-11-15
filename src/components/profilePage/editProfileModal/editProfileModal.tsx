@@ -320,7 +320,7 @@ export function EditProfileModal({
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*"
+            accept="image/png,image/jpeg,image/gif,image/webp"
             style={{ display: 'none' }}
             onChange={handleFileChange}
           />
