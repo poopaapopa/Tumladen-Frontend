@@ -3,9 +3,9 @@
     "tileId": "castle-town-no-shield",
     "zones": [
       { "zoneId": "city_1", "segment": "center_t_left" },
-      { "zoneId": "road_1", "segment": "bottom_center" },
+      { "zoneId": "road_1", "segment": "right_right_c" },
       { "zoneId": "field_1", "segment": "bottom_right" },
-      { "zoneId": "field_2", "segment": "left_b_b" }
+      { "zoneId": "field_2", "segment": "right_right_t" }
     ]
   },
   {
